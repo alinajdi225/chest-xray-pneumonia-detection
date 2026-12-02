@@ -1,0 +1,11 @@
+# For GPU support install torch/torchvision from https://pytorch.org/get-started/locally/
+torch>=2.3
+torchvision>=0.18
+numpy
+pandas
+matplotlib
+seaborn
+scikit-learn
+pillow
+tqdm
+jupyter

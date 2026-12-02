@@ -1,0 +1,3 @@
+,Accuracy,Precision,Recall,Specificity,F1-score,ROC-AUC
+CNN from scratch,0.8349,0.7983,0.9846,0.5855,0.8817,0.9568
+ResNet-50 (transfer),0.9423,0.9275,0.9846,0.8718,0.9552,0.9862
