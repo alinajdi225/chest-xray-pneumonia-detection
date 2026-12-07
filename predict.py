@@ -9,7 +9,10 @@ the first time the script runs (about 94 MB) and stored in models/.
 For educational and research purposes only. This is not a medical device.
 """
 import argparse
+import shutil
+import ssl
 import sys
+import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -40,11 +43,24 @@ def build_model() -> nn.Module:
     return model
 
 
+def download_weights(url: str, dest: Path) -> None:
+    """Download to a temporary file first, so an interrupted download never leaves a broken weights file."""
+    try:  # certifi's CA bundle avoids SSL errors on systems with an incomplete certificate store
+        import certifi
+        context = ssl.create_default_context(cafile=certifi.where())
+    except ImportError:
+        context = ssl.create_default_context()
+    print(f"Downloading trained weights (~94 MB) to {dest} ...", file=sys.stderr)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".part")
+    with urllib.request.urlopen(url, context=context) as response, open(tmp, "wb") as f:
+        shutil.copyfileobj(response, f, length=1 << 20)
+    tmp.replace(dest)
+
+
 def load_model(weights_path: Path, device: torch.device) -> nn.Module:
     if not weights_path.exists():
-        print(f"Downloading trained weights to {weights_path} ...", file=sys.stderr)
-        weights_path.parent.mkdir(parents=True, exist_ok=True)
-        torch.hub.download_url_to_file(WEIGHTS_URL, str(weights_path))
+        download_weights(WEIGHTS_URL, weights_path)
     model = build_model()
     state = torch.load(weights_path, map_location=device, weights_only=True)
     model.load_state_dict(state)
