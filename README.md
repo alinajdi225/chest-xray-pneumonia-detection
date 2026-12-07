@@ -8,12 +8,16 @@ A deep learning project that classifies pediatric chest X-ray images as **NORMAL
 
 ## Results
 
-Evaluated once on the 624-image held-out test set (decision threshold 0.5):
+Evaluated once on the 624-image held-out test set:
 
-| Model | Accuracy | Precision | Recall (sensitivity) | Specificity | F1-score | ROC-AUC |
-|---|---|---|---|---|---|---|
-| CNN from scratch (4.4 M params) | 83.5% | 79.8% | 98.5% | 58.5% | 0.882 | 0.957 |
-| **ResNet-50, transfer learning (23.5 M params)** | **94.2%** | **92.8%** | **98.5%** | **87.2%** | **0.955** | **0.986** |
+| Model | Threshold | Accuracy | Precision | Recall (sensitivity) | Specificity | F1-score | ROC-AUC |
+|---|---|---|---|---|---|---|---|
+| Always "pneumonia" (no model) | – | 62.5% | 62.5% | 100% | 0% | 0.769 | 0.500 |
+| Image size only (logistic regression, no pixels) | 0.5 | 82.2% | 82.8% | 90.3% | 68.8% | 0.864 | 0.883 |
+| CNN from scratch (4.4 M params) | 0.5 | 83.5% | 79.8% | 98.5% | 58.5% | 0.882 | 0.957 |
+| CNN from scratch | 0.398 (chosen on validation) | 83.2% | 79.0% | 99.5% | 56.0% | 0.881 | 0.957 |
+| **ResNet-50, transfer learning (23.5 M params)** | **0.5** | **94.2%** | **92.8%** | **98.5%** | **87.2%** | **0.955** | **0.986** |
+| ResNet-50, transfer learning | 0.338 (chosen on validation) | 93.3% | 91.4% | 98.5% | 84.6% | 0.948 | 0.986 |
 
 <p align="center">
   <img src="images/confusion_matrices.png" width="80%" alt="Confusion matrices">
@@ -23,7 +27,8 @@ Evaluated once on the 624-image held-out test set (decision threshold 0.5):
 - Both models detect **384 of 390 pneumonia cases**. Transfer learning makes the big difference on **healthy patients**: false alarms drop from 97 to 30.
 - The pre-trained network needs about half as many epochs and trains far more stably than the CNN from scratch.
 - Accuracy alone is misleading on this imbalanced data: a model that always answers "pneumonia" already scores 62.5%.
-- Grad-CAM and a look at image statistics show that the models may partly rely on **acquisition shortcuts** (image size, aspect ratio, side markers). The notebook discusses this openly.
+- **Image size is a strong shortcut.** A logistic regression that only knows each image's width, height and aspect ratio reaches 82.2% accuracy, nearly matching the CNN from scratch without looking at a single pixel. The ResNet-50 clearly goes beyond this baseline. Grad-CAM also sometimes highlights side markers and image borders.
+- **A threshold chosen on validation keeps its recall target on the test set** (≥ 98% for both models), **but not its false-alarm rate.** The best threshold for the test set lies in the opposite direction, because the models score the test set's normal images higher than the validation set's. A threshold has to be re-checked on data from each new source.
 
 ## Project steps
 
@@ -39,8 +44,8 @@ All the work is in [`chest_xray_pneumonia_detection.ipynb`](chest_xray_pneumonia
    - *CNN from scratch*: 4 convolutional blocks (Conv → BatchNorm → ReLU ×2 → MaxPool), then Dense(256) → Dropout → Dense(1).
    - *Transfer learning*: ResNet-50 with ImageNet weights, trained in two phases. First the backbone is frozen and only the new head trains. Then the whole network is fine-tuned with a small learning rate.
    - Training uses AdamW, ReduceLROnPlateau, early stopping on validation loss, and mixed precision on the GPU.
-4. **Evaluation**: accuracy, precision, recall, specificity, F1, ROC-AUC, confusion matrices, ROC and precision-recall curves, and the effect of the decision threshold.
-5. **Interpretation**: Grad-CAM heatmaps and analysis of the most confident mistakes.
+4. **Evaluation**: accuracy, precision, recall, specificity, F1, ROC-AUC, confusion matrices, ROC and precision-recall curves, and the effect of the decision threshold. The decision threshold is then **chosen on the validation set** (the highest threshold that keeps validation recall ≥ 98%), and the test results are reported at that threshold.
+5. **Interpretation**: Grad-CAM heatmaps, analysis of the most confident mistakes, and an **image-size-only baseline** that measures how much of the label can be predicted without looking at the lungs.
 6. **Conclusion**: limitations and the ethical and practical considerations of using AI in healthcare.
 
 <p align="center">
@@ -49,6 +54,28 @@ All the work is in [`chest_xray_pneumonia_detection.ipynb`](chest_xray_pneumonia
 <p align="center">
   <img src="images/gradcam.png" width="85%" alt="Grad-CAM heatmaps">
 </p>
+<p align="center">
+  <img src="images/tuned_threshold.png" width="95%" alt="Test results at the threshold chosen on the validation set">
+</p>
+<p align="center">
+  <img src="images/image_size_baseline.png" width="60%" alt="Image-size-only classifier decision regions">
+</p>
+
+## Try the trained model
+
+The trained ResNet-50 weights are published as a [GitHub release](https://github.com/alinajdi225/chest-xray-pneumonia-detection/releases/tag/v1.0) (~94 MB), so you can use the model without downloading the dataset or retraining. Install the requirements (see [How to run](#how-to-run)) and run:
+
+```bash
+python predict.py chest_xray.jpeg
+```
+
+```
+chest_xray.jpeg: PNEUMONIA  (P(pneumonia) = 1.000, threshold = 0.338)
+```
+
+- The weights are downloaded automatically into `models/` the first time the script runs.
+- Several images can be passed at once. `--cpu` forces CPU inference, and `--threshold 0.5` switches from the validation-chosen threshold (0.338, aimed at ≥ 98% recall) to the default cut-off.
+- `predict.py` uses exactly the same preprocessing as the notebook. On the test set it reproduces the notebook's results (94.4% accuracy, ROC-AUC 0.986). The difference of one borderline image comes from the notebook using half-precision (float16) on the GPU.
 
 ## Dataset
 
@@ -86,10 +113,11 @@ Developed with Python 3.11, PyTorch 2.7.1, torchvision 0.22.1 and scikit-learn.
 
 ```
 ├── chest_xray_pneumonia_detection.ipynb   # the full project, executed with outputs
-├── images/                                # figures used in this README + test_metrics.csv
+├── predict.py                             # classify your own X-ray images with the trained ResNet-50
+├── images/                                # figures used in this README + metrics as CSV files
 ├── requirements.txt
 ├── data/                                  # (not tracked) dataset + image cache
-└── models/                                # (not tracked) trained model weights
+└── models/                                # (not tracked) trained weights; ResNet-50 is in the v1.0 release
 ```
 
 ## Limitations & ethics

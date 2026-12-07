@@ -1,0 +1,5 @@
+,Accuracy,Precision,Recall,Specificity,F1-score,ROC-AUC
+Always 'pneumonia' (no model),0.6250,0.6250,1.0000,0.0000,0.7692,0.5000
+Image size only (logistic regression),0.8221,0.8282,0.9026,0.6880,0.8638,0.8830
+CNN from scratch,0.8349,0.7983,0.9846,0.5855,0.8817,0.9568
+ResNet-50 (transfer),0.9423,0.9275,0.9846,0.8718,0.9552,0.9862
